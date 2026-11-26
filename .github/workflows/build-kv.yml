@@ -1,0 +1,83 @@
+name: Build Moyue for Kindle Voyage
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-kv-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  ARISTOTLE_CACHE: ${{ github.workspace }}/.cache/aristotle
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl tar xz-utils openssl xxd make cmake \
+            build-essential python3 unzip pkg-config \
+            libfreetype6-dev libfontconfig1-dev
+          mkdir -p "$ARISTOTLE_CACHE/tmp"
+
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" target add armv7-unknown-linux-musleabihf
+
+      - name: Check Rust toolchain
+        run: rustc --version && cargo --version
+
+      - name: Fetch engine sources (crengine + xxhash + lunasvg)
+        run: ./engine/fetch.sh
+
+      - name: Build Plato C libraries for ARM
+        working-directory: aristotle
+        run: |
+          . tools/env.sh
+          PLATO_LIBS_ONLY=1 tools/build-plato.sh
+
+      - name: Build device bundle
+        working-directory: aristotle
+        run: |
+          . tools/env.sh
+          tools/build-render.sh device
+
+      - name: Package zip
+        working-directory: aristotle
+        run: |
+          . tools/env.sh
+          tools/package.sh zip "$GITHUB_WORKSPACE/moyue-kv.zip"
+
+      - name: Verify binaries are static
+        run: |
+          for f in "$ARISTOTLE_CACHE"/render/device/aristotle "$ARISTOTLE_CACHE"/render/device/aristotle-render; do
+            if readelf -lW "$f" | grep -q INTERP; then
+              echo "not static: $f" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: moyue-kv-package
+          path: moyue-kv.zip
+          if-no-files-found: error
+          retention-days: 30
