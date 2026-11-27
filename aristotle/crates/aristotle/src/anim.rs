@@ -42,13 +42,19 @@ impl PageAnim {
         }
     }
 
-    /// Number of wipe slices. Matches the groups measured in the T0 bench.
+    /// Number of wipe slices.
+    ///
+    /// [KV fork] The T0 bench measured 4/6/8 slices on PW4/Oasis 2, but on
+    /// the single-core KV each A2 submit blocks behind the panel (~120 ms),
+    /// so 6 slices made the screen shimmer for over a second. Real device
+    /// feedback: "闪烁太长". Two slices is the largest count that still
+    /// reads as a wipe without an uncomfortable delay.
     pub fn frames(self) -> usize {
         match self {
             PageAnim::Off => 0,
-            PageAnim::Slow => 8,
-            PageAnim::Normal => 6,
-            PageAnim::Fast => 4,
+            PageAnim::Slow => 3,
+            PageAnim::Normal => 2,
+            PageAnim::Fast => 2,
         }
     }
 
@@ -57,8 +63,12 @@ impl PageAnim {
     }
 }
 
-/// Delay between consecutive slice submissions. The T0 benchmark used 25 ms.
-pub const FRAME_DELAY: Duration = Duration::from_millis(25);
+/// Delay between consecutive slice submissions.
+///
+/// [KV fork] The T0 benchmark used 25 ms, but each A2 submit already blocks
+/// behind the panel for ~120 ms on the KV, so any extra sleep only makes the
+/// shimmer longer. Removed (zero) after real-device feedback.
+pub const FRAME_DELAY: Duration = Duration::from_millis(0);
 
 /// Rectangle for slice `k` (1-indexed) of `n`, wiping right to left.
 ///
@@ -118,7 +128,7 @@ pub fn wipe(
         }
         fb.blit(&src, width, rect);
         let _ = fb.update(rect, Waveform::A2, false);
-        if k < frames {
+        if k < frames && !FRAME_DELAY.is_zero() {
             thread::sleep(FRAME_DELAY);
         }
     }
@@ -150,9 +160,9 @@ mod tests {
     #[test]
     fn prefs_mapping() {
         assert_eq!(PageAnim::from_u8(0), PageAnim::Off);
-        assert_eq!(PageAnim::from_u8(1).frames(), 8);
-        assert_eq!(PageAnim::from_u8(2).frames(), 6);
-        assert_eq!(PageAnim::from_u8(3).frames(), 4);
+        assert_eq!(PageAnim::from_u8(1).frames(), 3);
+        assert_eq!(PageAnim::from_u8(2).frames(), 2);
+        assert_eq!(PageAnim::from_u8(3).frames(), 2);
         assert_eq!(PageAnim::from_u8(255), PageAnim::Off);
     }
 }

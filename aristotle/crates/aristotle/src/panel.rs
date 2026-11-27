@@ -457,13 +457,13 @@ impl Device {
             self.fb.blit(&page.data, page.stride, rect);
         }
 
-        // [KV fork] Page-turn wipe animation. Only real turns, never a
-        // flash page (which is already a full clean refresh). The A2 slices
-        // reveal the new page; the full-screen update below—unchanged from
-        // upstream—drives every gray pixel again and clears any residue.
-        // Software night inverts pixels in the blit above, so the same
-        // inverted data is correct for the slices too.
-        if self.anim.enabled() && label == "turn" && !flash && !self.inverts_pixels() {
+        // [KV fork] Page-turn wipe animation. Only real "turn" pages, so
+        // menu closes and corrected pages stay as upstream. Flash pages are
+        // animated too: the final full-screen update below uses the flash
+        // waveform and clears every gray pixel, so the settled page is just
+        // as clean. Software night inverts the blit above, so skip the wipe
+        // there to avoid showing inverted slices.
+        if self.anim.enabled() && label == "turn" && !self.inverts_pixels() {
             crate::anim::wipe(&mut self.fb, &page.data, page.stride, self.anim);
         }
 
