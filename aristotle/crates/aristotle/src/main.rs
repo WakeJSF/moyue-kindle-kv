@@ -67,6 +67,7 @@ mod open;
 mod ota;
 mod overlay;
 mod pagecache;
+mod anim;
 mod panel;
 mod powerd;
 mod prefs;
@@ -434,7 +435,9 @@ fn run() -> Result<u8, Error> {
     // Which device this is decides the EPDC update ABI, the touchscreen's
     // orientation and the page-turn buttons. Kindles are read from the
     // serial number; a Kobo was detected above and is never guessed at.
-    let panel = Panel::open(prefs.turn_mode).context("can't open the framebuffer")?;
+    let mut panel = Panel::open(prefs.turn_mode).context("can't open the framebuffer")?;
+    // [KV fork] Wire the page-turn animation setting from Prefs into Panel.
+    panel.set_animation(anim::PageAnim::from_u8(prefs.page_anim));
     let (w, h) = panel.size();
     // The framebuffer's rotation, read once at startup: on the Oasis 2 it
     // follows the accelerometer, and the touchscreen and the page-turn

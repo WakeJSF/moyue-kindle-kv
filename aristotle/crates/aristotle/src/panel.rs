@@ -309,6 +309,9 @@ pub struct Device {
     page: Option<InFlight>,
     /// Waveform for page turns.
     pub turn: FbWaveform,
+    /// Page-turn wipe animation (`Prefs.page_anim`), applied only to real
+    /// "turn" pages. Off keeps the upstream single-update path.
+    anim: crate::anim::PageAnim,
     /// Night mode and how it inverts, `None` by day.
     night: Option<NightMethod>,
     /// Full-screen full-mode updates submitted so far (pages and flashes).
@@ -338,10 +341,17 @@ impl Device {
             sequencer,
             page: None,
             turn: FbWaveform(turn_mode),
+            anim: crate::anim::PageAnim::Off,
             night: None,
             full_updates: 0,
             ghosts: GhostBudget::default(),
         })
+    }
+
+    /// Set the page-turn animation (`Prefs.page_anim`). Off by default, so
+    /// every existing path stays exactly as upstream until the app opts in.
+    pub fn set_animation(&mut self, anim: crate::anim::PageAnim) {
+        self.anim = anim;
     }
 
     /// Switch night mode. With [`NightMethod::Software`] the caller inverts
@@ -446,6 +456,17 @@ impl Device {
         } else {
             self.fb.blit(&page.data, page.stride, rect);
         }
+
+        // [KV fork] Page-turn wipe animation. Only real turns, never a
+        // flash page (which is already a full clean refresh). The A2 slices
+        // reveal the new page; the full-screen update below—unchanged from
+        // upstream—drives every gray pixel again and clears any residue.
+        // Software night inverts pixels in the blit above, so the same
+        // inverted data is correct for the slices too.
+        if self.anim.enabled() && label == "turn" && !flash && !self.inverts_pixels() {
+            crate::anim::wipe(&mut self.fb, &page.data, page.stride, self.anim);
+        }
+
         let wf = if flash { FLASH } else { self.turn };
         let m = self.fb.update(rect, wf, true)?;
         self.full_updates += 1;
@@ -698,6 +719,13 @@ impl Panel {
         match self {
             Panel::Device(d) => d.set_night(night),
             Panel::Memory(m) => m.night = night,
+        }
+    }
+
+    /// [KV fork] See [`Device::set_animation`]. Memory panels ignore it.
+    pub fn set_animation(&mut self, anim: crate::anim::PageAnim) {
+        if let Panel::Device(d) = self {
+            d.set_animation(anim);
         }
     }
 
