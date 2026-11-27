@@ -28,6 +28,10 @@
 
 PW4_CODES="0PP 0T1 0T2 0T3 0T4 0T5 0T6 0T7 0TJ 0TK 0TL 0TM 0TN 102 103 16Q 16R 16S 16T 16U 16V"
 OASIS2_CODES="0LM 0LN 0LP 0LQ 0P1 0P2 0P6 0P7 0P8 0S1 0S2 0S3 0S4 0S7 0SA"
+# [KV fork] Kindle Voyage (7th gen, 2014) on 5.12.4. Device codes from the
+# previously device-verified Voyage package (moyue-voyage-0.3.3); the serial
+# starts with 9, so device_code() returns characters 3-4 (e.g. 13).
+VOYAGE_CODES="13 54 2A 4F 52 53"
 
 # The device code from /proc/usid; empty when it cannot be read.
 device_code() {
@@ -69,15 +73,27 @@ device_guard() {
             [ "$guard_fw_ok" = 1 ] || guard_why="firmware ${guard_fw:-unknown}, not 5.16.x"
             ;;
         *)
-            guard_why="not a Paperwhite 4 or Oasis 2 (device code ${guard_code:-unknown})"
+            # [KV fork] Voyage on 5.12.4.
+            case " $VOYAGE_CODES " in
+            *" ${guard_code:-none} "*)
+                guard_fw_ok=0
+                case "$guard_fw" in
+                5.12.4) guard_fw_ok=1 ;;
+                esac
+                [ "$guard_fw_ok" = 1 ] || guard_why="firmware ${guard_fw:-unknown}, not 5.12.4"
+                ;;
+            *)
+                guard_why="unsupported device (code ${guard_code:-unknown})"
+                ;;
+            esac
             ;;
         esac
         ;;
     esac
     [ -z "$guard_why" ] && return 0
     printf 'aristotle: %s; nothing changed\n' "$guard_why" >&2
-    printf 'aristotle: only the PW4 (2018) on 5.13.x and the Oasis 2 on 5.16.x are supported; ARISTOTLE_FORCE=1 overrides\n' >&2
+    printf 'aristotle: PW4 5.13.x, Oasis 2 5.16.x, Voyage 5.12.4 are supported; ARISTOTLE_FORCE=1 overrides\n' >&2
     eips 0 1 "aristotle: $guard_why                    " > /dev/null 2>&1
-    eips 0 2 "only PW4 5.13.x, Oasis 2 5.16.x; nothing changed" > /dev/null 2>&1
+    eips 0 2 "PW4 5.13.x / Oasis2 5.16.x / Voyage 5.12.4 only" > /dev/null 2>&1
     return 1
 }
