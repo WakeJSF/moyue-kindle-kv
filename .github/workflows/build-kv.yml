@@ -15,7 +15,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
-  ARISTOTLE_CACHE: ${{ github.workspace }}/.cache/aristotle
+  ARISTOTLE_CACHE: /home/runner/.cache/aristotle
 
 jobs:
   build:
@@ -44,7 +44,19 @@ jobs:
       - name: Check Rust toolchain
         run: rustc --version && cargo --version
 
+      - name: Cache C libraries and engine sources
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/.cache/aristotle/plato-build/main
+            /home/runner/.cache/aristotle/tools/zig
+            /home/runner/.cache/aristotle/downloads
+            engine/vendor
+          key: native-${{ runner.os }}-${{ hashFiles('aristotle/tools/build-plato.sh', 'aristotle/tools/mupdf-patches/**', 'engine/fetch.sh') }}
+
       - name: Fetch engine sources (crengine + xxhash + lunasvg)
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: ./engine/fetch.sh
 
       - name: Build Plato C libraries for ARM
